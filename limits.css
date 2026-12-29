@@ -33,23 +33,6 @@
   align-items: center;
 }
 
-/* A budget's amount and date can wrap independently. */
-.wl-row[data-budget] > .wl-name {
-  min-width: min(100%, calc(64px * var(--inf-text-scale, 1)));
-}
-
-.wl-row[data-budget] .wl-meter {
-  flex: 1 1 calc(var(--space-2) * 4);
-}
-
-.wl-row[data-budget] .wl-value {
-  margin-left: auto;
-}
-
-.wl-row[data-budget] .wl-reset {
-  min-width: calc(60px * var(--inf-text-scale, 1));
-  margin-left: auto;
-}
 
 /* A name wider than the whole panel wraps: it is never cut and never pushes the panel sideways. */
 .wl-name {
@@ -252,20 +235,6 @@
   padding-top: 2px;
 }
 
-.wl-tokens[data-ruled] {
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--line-1);
-}
-
-/* Jev's spend: one amount on the panel's right edge. */
-.wl-row.wl-jev > .wl-name {
-  min-width: 0;
-}
-
-.wl-row.wl-jev > .wl-value {
-  margin-left: auto;
-  color: var(--fg-1);
-}
 
 /* Tokens: two numbers side by side. While the pointer or keyboard focus rests
    on one, its chart opens under them - hours for today, days for the month -

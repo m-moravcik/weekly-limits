@@ -1,17 +1,14 @@
 import type { PanelQuotaProvider, PanelQuotaWindow } from "@infinitary/contracts";
 
-// The app's spending-budget window: one per pay-per-use account with a budget, left = budget less spend.
-export const isBudget = (w: PanelQuotaWindow) => w.id === "budget";
-
 // The captain does not want a row for the Fable model's own weekly limit; only an account's detail shows it.
 const isFable = (w: PanelQuotaWindow) => /fable/i.test(w.id) || /fable/i.test(w.label);
 
-export const weekly = (w: PanelQuotaWindow) => !isBudget(w) && !isFable(w) && (w.windowSeconds != null
+export const weekly = (w: PanelQuotaWindow) => !isFable(w) && (w.windowSeconds != null
   ? w.windowSeconds >= 6 * 86400 && w.windowSeconds <= 8 * 86400
   : w.id === "seven_day" || w.id === "weekly" || /weekly/i.test(w.label));
 
 const own = (w: PanelQuotaWindow) => !w.id.startsWith("model:") && !isFable(w);
-const fiveHour = (w: PanelQuotaWindow) => own(w) && !isBudget(w) && (w.windowSeconds != null
+const fiveHour = (w: PanelQuotaWindow) => own(w) && (w.windowSeconds != null
   ? w.windowSeconds === 5 * 3600 : w.id === "five_hour");
 
 /** A short pause does not change the weekly ranking. Never round a little remaining quota down to zero. */
@@ -60,37 +57,7 @@ export function usageReading(w: PanelQuotaWindow, stale: boolean, now: number) {
   };
 }
 
-// The captain's names for the Claude accounts. The app hands a panel only an account's place in its list ("Account 5"),
-// never the name given there or the sign-in, and places shift when an account is removed. The weekly limit resets at the
-// same moment of every week, which stays with the account, so that moment names it.
-const utc = (day: number, hour: number) => (day * 24 + hour) * 60;
-const claudeAccounts: { name: string; place: string; resets?: number }[] = [
-  { name: "account-1", place: "Account 1", resets: utc(0, 1) },
-  { name: "account-2", place: "Account 2", resets: utc(2, 11) },
-  { name: "account-3", place: "Account 3", resets: utc(4, 11) },
-  { name: "account-4", place: "Account 4" },
-  { name: "account-5", place: "Account 5", resets: utc(0, 9) },
-  { name: "account-6", place: "Account 6", resets: utc(0, 13) },
-];
-
-/** Minutes from Sunday 00:00 UTC to a reset; a reading can say 11:59:59 for noon, so it is rounded to the minute. */
-function minuteOfWeek(ms: number) {
-  const at = new Date(Math.round(ms / 60000) * 60000);
-  return utc(at.getUTCDay(), at.getUTCHours()) + at.getUTCMinutes();
-}
-
-function claudeName(p: PanelQuotaProvider) {
-  const reset = p.windows.find(w => own(w) && weekly(w))?.resetsAtMs;
-  const moment = reset != null ? minuteOfWeek(reset) : undefined;
-  const byReset = claudeAccounts.find(a => a.resets != null && moment != null && Math.abs(a.resets - moment) <= 2);
-  if (byReset) return byReset.name;
-  // The place decides only where the reset cannot: a reset that is not this account's means the places have shifted.
-  return claudeAccounts.find(a => a.place === p.accountLabel && (moment == null || a.resets == null))?.name;
-}
-
 export function accountName(provider: PanelQuotaProvider) {
-  const named = provider.provider === "claude" ? claudeName(provider) : undefined;
-  if (named) return { text: named, named: true };
   return provider.accountLabel ? { text: provider.accountLabel, named: false } : undefined;
 }
 
@@ -126,8 +93,8 @@ export function urgency(w: PanelQuotaWindow, now: number): Urgency {
 
 const compare = (a: Urgency, b: Urgency) => a.tier - b.tier || a.value - b.value;
 
-/** The windows this panel shows for one account: the weekly limits, then any spending budget. */
-export const shownWindows = (p: PanelQuotaProvider) => [...p.windows.filter(weekly), ...p.windows.filter(isBudget)];
+/** The windows this panel shows for one account: its weekly limits. */
+export const shownWindows = (p: PanelQuotaProvider) => p.windows.filter(weekly);
 
 /**
  * An account's place in the list: its most urgent window. A used-up limit that covers
