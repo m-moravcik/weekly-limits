@@ -1,0 +1,14 @@
+{
+  "name": "m-moravcik",
+  "version": "1.0.0",
+  "title": "Usage",
+  "reads": [
+    "quota.snapshot"
+  ],
+  "presence": {
+    "code": true
+  },
+  "sql": [
+    "v_usage_v1"
+  ]
+}

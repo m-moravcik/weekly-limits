@@ -1,0 +1,483 @@
+/* Each account keeps its name together. If the rail is too narrow, the
+   meter, share used and reset move to the next line as a unit. */
+
+.wl,
+.wl-account,
+.wl-used-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wl-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  align-items: center;
+  min-height: 20px;
+}
+
+/* Align the usual names without measuring them while the panel might be hidden. */
+.wl-row > .wl-name {
+  flex: none;
+  width: max-content;
+  min-width: min(100%, calc(11.5 * var(--text-xs)));
+  max-width: 100%;
+}
+
+.wl-reading {
+  flex: 1 1 calc(13 * var(--text-xs));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(calc(31px * var(--inf-text-scale, 1)), max-content) minmax(calc(60px * var(--inf-text-scale, 1)), max-content);
+  column-gap: var(--space-2);
+  align-items: center;
+}
+
+/* A budget's amount and date can wrap independently. */
+.wl-row[data-budget] > .wl-name {
+  min-width: min(100%, calc(64px * var(--inf-text-scale, 1)));
+}
+
+.wl-row[data-budget] .wl-meter {
+  flex: 1 1 calc(var(--space-2) * 4);
+}
+
+.wl-row[data-budget] .wl-value {
+  margin-left: auto;
+}
+
+.wl-row[data-budget] .wl-reset {
+  min-width: calc(60px * var(--inf-text-scale, 1));
+  margin-left: auto;
+}
+
+/* A name wider than the whole panel wraps: it is never cut and never pushes the panel sideways. */
+.wl-name {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wl-name > * {
+  min-width: 0;
+}
+
+.wl-meter {
+  position: relative;
+  height: 3px;
+  border-radius: var(--radius-s);
+  background: var(--bg-3);
+}
+
+.wl-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+
+/* The share of the window already gone by. */
+.wl-elapsed {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--fg-3);
+}
+
+.wl-value,
+.wl-reset {
+  text-align: right;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.wl-value {
+  font-size: var(--text-sm);
+}
+
+.wl-reset {
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+.wl-reset[data-stale] {
+  color: var(--warn);
+}
+
+.wl-quiet {
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+/* Keep the short limit attached to its account, even between two weekly readings. */
+.wl-pause {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  margin-top: calc(-1 * var(--space-1));
+  padding-left: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.wl-pause::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--space-1);
+  width: var(--space-2);
+  height: 0.75em;
+  border: solid var(--fg-3);
+  border-width: 0 0 1px 1px;
+}
+
+.wl-pause:not([data-stale]) > :first-child {
+  color: var(--danger);
+}
+
+.wl-pause[data-stale] {
+  color: var(--fg-3);
+}
+
+.wl-note {
+  color: var(--fg-2);
+}
+
+/* The detail overlays the accounts so opening it does not move the rows. */
+.wl-account {
+  position: relative;
+}
+
+.wl-detail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 3px var(--space-2) 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-1);
+  font-size: var(--text-xs);
+  line-height: calc(16px * var(--inf-text-scale, 1));
+  pointer-events: none;
+}
+
+/* Opened by a tap or the keyboard, it takes the press itself: nothing under it is pressed unseen. */
+.wl-detail[data-kept] {
+  pointer-events: auto;
+}
+
+/* It covers its row and name, so it draws the keyboard's focus for them. */
+.wl-account:has(.wl-detail) :is(.wl-row, .wl-press):focus-visible {
+  box-shadow: none;
+}
+
+.wl-account:has(.wl-row:focus-visible) .wl-detail {
+  border-color: var(--accent);
+}
+
+.wl-account:has(.wl-press:focus-visible) .wl-detail-head > :first-child {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.wl-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.wl-detail-note {
+  color: var(--fg-3);
+}
+
+.wl-detail-note[data-stale] {
+  color: var(--warn);
+}
+
+.wl-detail-row {
+  display: grid;
+  grid-template-columns: calc(54px * var(--inf-text-scale, 1)) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: center;
+}
+
+/* A limit's name never breaks at its hyphen. */
+.wl-detail-row > :first-child {
+  white-space: nowrap;
+}
+
+.wl-detail-row .wl-value {
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+.wl-detail-row .wl-quiet {
+  white-space: nowrap;
+}
+
+.wl-detail-reset {
+  grid-column: 2;
+  font-family: var(--font-mono);
+  color: var(--fg-2);
+}
+
+/* The phone's larger text has room for the reset's time, not for how long that is from now. */
+.wl[data-phone] .wl-detail-reset .wl-quiet {
+  display: none;
+}
+
+/* "Used up" starts on the panel's left edge and its chevron ends under the header's. */
+.wl:not([data-phone]) .wl-used button[aria-expanded] {
+  box-sizing: border-box;
+  height: 20px;
+  margin-inline: -4px !important;
+  padding: 0 4px !important;
+}
+
+.wl:not([data-phone]) .wl-used button[aria-expanded] > span:last-child {
+  margin-right: -2px;
+}
+
+.wl-used-list {
+  padding-top: 2px;
+}
+
+.wl-tokens[data-ruled] {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--line-1);
+}
+
+/* Jev's spend: one amount on the panel's right edge. */
+.wl-row.wl-jev > .wl-name {
+  min-width: 0;
+}
+
+.wl-row.wl-jev > .wl-value {
+  margin-left: auto;
+  color: var(--fg-1);
+}
+
+/* Tokens: two numbers side by side. While the pointer or keyboard focus rests
+   on one, its chart opens under them - hours for today, days for the month -
+   with one line naming the bar the pointer or the arrow keys rest on. */
+
+.tok {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Today and the month side by side, stacked when the text is too large for both. */
+.tok-totals {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--space-2) * 2);
+}
+
+.tok-total {
+  flex: 1 1 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 20px;
+  min-width: max-content;
+}
+
+/* The count's press reaches from its name to the edge, so a finger finds it. */
+.tok-count {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+/* Flex, so the name sits exactly where the bare label did. */
+.wl-press {
+  display: flex;
+  min-width: 0;
+}
+
+.wl-press,
+.tok-count {
+  outline: none;
+  cursor: pointer;
+}
+
+/* The divider sits in the middle of the gap, as between the computers in Workers. */
+.tok-total[data-span="month"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--space-2) * -1);
+  width: 1px;
+  background: var(--line-1);
+}
+
+.wl-press:focus-visible,
+.tok-count:focus-visible {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The number whose chart is open: a short mark under it, as on the computer strip. */
+.tok-total[data-open]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  width: 24px;
+  height: 2px;
+  background: var(--fg-1);
+}
+
+.tok-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--fg-1);
+  white-space: nowrap;
+}
+
+.tok-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tok-chart {
+  display: grid;
+  gap: 1px;
+  height: 36px;
+  padding-bottom: 4px;
+  min-width: 0;
+  outline: none;
+  border-radius: var(--radius-s);
+}
+
+.tok-chart:focus-visible {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* One hour or one day: a baseline, and the bar standing on it. */
+.tok-slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  min-width: 0;
+  box-shadow: inset 0 -2px 0 var(--line-2);
+}
+
+.tok-slot[data-kind="future"] {
+  box-shadow: inset 0 -2px 0 var(--line-1);
+}
+
+.tok-slot[data-kind="unrecorded"],
+.tok-slot[data-kind="unread"] {
+  box-shadow: none;
+}
+
+.tok-slot[data-kind="missing"],
+.tok-slot[data-unknown] {
+  box-shadow: inset 0 0 0 1px var(--fg-3);
+  height: 8px;
+  align-self: end;
+}
+
+.tok-bar {
+  display: block;
+  width: 100%;
+  background: var(--accent-glow);
+}
+
+.tok-slot[data-current] .tok-bar {
+  background: var(--accent);
+}
+
+/* The bar the readout names: a short mark under it. */
+.tok-slot[data-active]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  background: var(--fg-1);
+}
+
+.tok-readout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 16px;
+  line-height: 16px;
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+.tok-when {
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+
+.tok-amount {
+  font-family: var(--font-mono);
+  color: var(--fg-1);
+  white-space: nowrap;
+}
+
+.tok-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The phone's larger text wraps here: with no hover, cut words could not be read. */
+.wl[data-phone] .tok-readout {
+  flex-wrap: wrap;
+  height: auto;
+  line-height: normal;
+}
+
+.wl[data-phone] .tok-words {
+  flex: 1 1 auto;
+  white-space: normal;
+}
+
+/* What a count leaves out: a computer says it on hover, so only the phone draws it. */
+.wl:not([data-phone]) .tok-why {
+  display: none;
+}
+
+.tok-why {
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+/* Words for assistive technology only: why a bar's number is a lower bound. */
+.tok-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A frame with no side padding cuts the 4px bleeds off rather than scroll sideways. */
+.wl { overflow-x: clip; }
