@@ -1,14 +1,17 @@
 import type { PanelQuotaProvider, PanelQuotaWindow } from "@infinitary/contracts";
 
-// The captain does not want a row for the Fable model's own weekly limit; only an account's detail shows it.
+// The app's spending-budget window: one per pay-per-use account with a budget, left = budget less spend.
+export const isBudget = (w: PanelQuotaWindow) => w.id === "budget";
+
+// The Fable model's own weekly limit has no row of its own; only an account's detail shows it.
 const isFable = (w: PanelQuotaWindow) => /fable/i.test(w.id) || /fable/i.test(w.label);
 
-export const weekly = (w: PanelQuotaWindow) => !isFable(w) && (w.windowSeconds != null
+export const weekly = (w: PanelQuotaWindow) => !isBudget(w) && !isFable(w) && (w.windowSeconds != null
   ? w.windowSeconds >= 6 * 86400 && w.windowSeconds <= 8 * 86400
   : w.id === "seven_day" || w.id === "weekly" || /weekly/i.test(w.label));
 
 const own = (w: PanelQuotaWindow) => !w.id.startsWith("model:") && !isFable(w);
-const fiveHour = (w: PanelQuotaWindow) => own(w) && (w.windowSeconds != null
+const fiveHour = (w: PanelQuotaWindow) => own(w) && !isBudget(w) && (w.windowSeconds != null
   ? w.windowSeconds === 5 * 3600 : w.id === "five_hour");
 
 /** A short pause does not change the weekly ranking. Never round a little remaining quota down to zero. */
@@ -57,8 +60,45 @@ export function usageReading(w: PanelQuotaWindow, stale: boolean, now: number) {
   };
 }
 
-export function accountName(provider: PanelQuotaProvider) {
+/** An account with the name the person typed for it in this panel. */
+export type NamedAccount = PanelQuotaProvider & { givenName?: string };
+
+/**
+ * The place a Claude account is known by ("Account 2"): all the app says about which one it is.
+ * A typed name is kept by it, so it moves to another account when one is added or removed.
+ */
+export const claudePlace = (p: PanelQuotaProvider) =>
+  p.provider === "claude" && /^Account \d+$/.test(p.accountLabel ?? "") ? p.accountLabel : undefined;
+
+export function withNames(providers: PanelQuotaProvider[], names: Record<string, string>): NamedAccount[] {
+  return providers.map(p => {
+    const place = claudePlace(p);
+    return place && names[place] ? { ...p, givenName: names[place] } : p;
+  });
+}
+
+export function accountName(provider: NamedAccount) {
+  if (provider.givenName) return { text: provider.givenName, named: true };
   return provider.accountLabel ? { text: provider.accountLabel, named: false } : undefined;
+}
+
+/**
+ * A recorded provider as a person knows it. A custom connection is recorded by an internal id, so it
+ * takes the name its quota reading or the record gives it, else the model it served.
+ */
+export function providerName(provider: string, quota: PanelQuotaProvider[], account?: string, model?: string) {
+  if (!/^fm-custom-[0-9a-f]{16}$/.test(provider)) return provider;
+  return quota.find(p => p.provider === provider)?.label ?? account ?? (model ? `Custom · ${model}` : "Custom connection");
+}
+
+/**
+ * The chosen provider's name, as it was picked: the record alone can name one connection after
+ * different models, so the picked name is kept. A rename in the quota reading wins over it.
+ */
+export function pickedName(provider: string, quota: PanelQuotaProvider[], kept?: string) {
+  const own = quota.find(p => p.provider === provider)?.label;
+  // A kept "name (2)" still belongs to the reading's "name".
+  return kept && (!own || kept.startsWith(`${own} (`)) && providerName(provider, []) !== provider ? kept : providerName(provider, quota);
 }
 
 /** An account as a row names it: "Claude 7" for a numbered one, with the account only where it tells two apart. */
@@ -93,8 +133,8 @@ export function urgency(w: PanelQuotaWindow, now: number): Urgency {
 
 const compare = (a: Urgency, b: Urgency) => a.tier - b.tier || a.value - b.value;
 
-/** The windows this panel shows for one account: its weekly limits. */
-export const shownWindows = (p: PanelQuotaProvider) => p.windows.filter(weekly);
+/** The windows this panel shows for one account: the weekly limits, then any spending budget. */
+export const shownWindows = (p: PanelQuotaProvider) => [...p.windows.filter(weekly), ...p.windows.filter(isBudget)];
 
 /**
  * An account's place in the list: its most urgent window. A used-up limit that covers
@@ -136,5 +176,7 @@ export function usedSummary(providers: PanelQuotaProvider[], now: number) {
   const account = accountName(provider);
   const numbered = /^Account \d+$/.test(account?.text ?? "");
   const name = account?.named ? account.text : numbered ? rowName(provider, repeated) : repeated ? (provider.accountLabel?.split("@")[0] || provider.label) : provider.label;
-  return [{ text: `${Math.round(used)}% used · ${name}`, strong: used > 80 }];
+  // The app refuses the whole summary when one part is over 32 characters; a cut must not split a surrogate pair.
+  const text = `${Math.round(used)}% used · ${name}`.slice(0, 32).replace(/[\uD800-\uDBFF]$/, "");
+  return [{ text, strong: used > 80 }];
 }

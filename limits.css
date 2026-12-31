@@ -33,6 +33,23 @@
   align-items: center;
 }
 
+/* A budget's amount and date can wrap independently. */
+.wl-row[data-budget] > .wl-name {
+  min-width: min(100%, calc(64px * var(--inf-text-scale, 1)));
+}
+
+.wl-row[data-budget] .wl-meter {
+  flex: 1 1 calc(var(--space-2) * 4);
+}
+
+.wl-row[data-budget] .wl-value {
+  margin-left: auto;
+}
+
+.wl-row[data-budget] .wl-reset {
+  min-width: calc(60px * var(--inf-text-scale, 1));
+  margin-left: auto;
+}
 
 /* A name wider than the whole panel wraps: it is never cut and never pushes the panel sideways. */
 .wl-name {
@@ -235,6 +252,20 @@
   padding-top: 2px;
 }
 
+.wl-tokens[data-ruled] {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--line-1);
+}
+
+/* The chosen provider's spend: one amount on the panel's right edge. */
+.wl-row.wl-spend > .wl-name {
+  min-width: 0;
+}
+
+.wl-row.wl-spend > .wl-value {
+  margin-left: auto;
+  color: var(--fg-1);
+}
 
 /* Tokens: two numbers side by side. While the pointer or keyboard focus rests
    on one, its chart opens under them - hours for today, days for the month -
@@ -446,6 +477,51 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Names and the spend row's provider, opened from the panel's header. */
+.wl-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.wl-option {
+  display: grid;
+  grid-template-columns: calc(72px * var(--inf-text-scale, 1)) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.wl-option input,
+.wl-option select {
+  min-width: 0;
+  padding: 3px var(--space-2) !important;
+}
+
+.wl-option select {
+  width: 100%;
+  font: inherit;
+  color: var(--fg-1);
+  background: var(--surface-input);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-m);
+}
+
+.wl-option select:focus-visible {
+  border-color: var(--accent);
+}
+
+.wl-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-3);
+}
+
+.wl-options > button {
+  align-self: flex-end;
 }
 
 /* A frame with no side padding cuts the 4px bleeds off rather than scroll sideways. */

@@ -1,6 +1,6 @@
 {
   "name": "m-moravcik",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "title": "Usage",
   "reads": [
     "quota.snapshot"
@@ -8,6 +8,13 @@
   "presence": {
     "code": true
   },
+  "header": [
+    {
+      "id": "options",
+      "icon": "list",
+      "label": "Account names and spend row"
+    }
+  ],
   "sql": [
     "v_usage_v1"
   ]

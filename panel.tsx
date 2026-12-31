@@ -1,8 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Disclosure, MicroLabel } from "@infinitary/ui";
-import type { PanelProps, PanelQuotaProvider, PanelQuotaSnapshot, PanelQuotaWindow } from "@infinitary/contracts";
-import { accountName, detailWindows, exhaustedFiveHour, ranked, rowName, urgency, usageReading, usedSummary, weekly } from "./usage";
+import type { PanelProps, PanelQuotaProvider, PanelQuotaSnapshot, PanelQuotaWindow, PanelReads, SqlAnswer } from "@infinitary/contracts";
+import { accountName, detailWindows, exhaustedFiveHour, isBudget, ranked, rowName, urgency, usageReading, usedSummary, weekly, withNames, type NamedAccount } from "./usage";
+import { budgetAmount, budgetPeriod, monthDay, periodName, SPEND_QUERY, spendOf, usd } from "./budget";
 import { NameLink } from "./nameLink";
+import { SpendRow } from "./spendRow";
+import { Options, useSettings } from "./options";
+import { askOnce } from "./tokens";
+import { TokensRow, useTokens } from "./tokensRow";
 import styles from "./limits.css";
 
 // The phone draws a panel with its text enlarged and no side padding; it alone sets this factor.
@@ -21,10 +26,10 @@ function duration(ms: number) {
 }
 
 /** Keep the reading together when a long name needs its own line. Only account names open Usage. */
-function Named({ name, title, point, children, ...row }: { name: string; title?: string; point?: PanelProps["point"]; children: ReactNode; "aria-label": string; "aria-describedby"?: string; rest?: string; focusable: boolean }) {
-  return <div className="wl-row" role={point ? "group" : "img"} aria-label={row["aria-label"]} aria-describedby={row["aria-describedby"]} title={row.rest} tabIndex={row.focusable ? 0 : undefined}>
+function Named({ name, title, point, budget, children, ...row }: { name: string; title?: string; point?: PanelProps["point"]; budget?: boolean; children: ReactNode; "aria-label": string; "aria-describedby"?: string; rest?: string; focusable: boolean }) {
+  return <div className="wl-row" data-budget={budget || undefined} role={point ? "group" : "img"} aria-label={row["aria-label"]} aria-describedby={row["aria-describedby"]} title={row.rest} tabIndex={row.focusable ? 0 : undefined}>
     <span className="wl-name" title={title}>{point ? <NameLink name={name} point={point} /> : <MicroLabel>{name}</MicroLabel>}</span>
-    <span className="wl-reading">{children}</span>
+    {budget ? children : <span className="wl-reading">{children}</span>}
   </div>;
 }
 
@@ -68,6 +73,41 @@ function WeeklyRow({ window: w, stale, measuredAt, now, name, spoken, nameTitle,
     {stale
       ? <span className="wl-reset" data-stale title={detailId ? undefined : asOf(measuredAt, now)}>{oldness(measuredAt, now)}</span>
       : <span className="wl-reset" title={reset && !detailId ? `in ${duration(w.resetsAtMs! - now)}` : undefined}>{reset}</span>}
+  </Named>;
+}
+
+// A pay-per-use account's spending budget: this period's estimated spend in dollars, against the app's own budget reading.
+function BudgetRow({ window: w, account, stale, measuredAt, reads, now, spoken, nameTitle }: Omit<RowNaming, "name" | "point"> & { window: PanelQuotaWindow; account?: string; stale: boolean; measuredAt?: number; reads: PanelReads; now: number }) {
+  const period = budgetPeriod(w);
+  const [answer, setAnswer] = useState<SqlAnswer | null>(null);
+  useEffect(() => setAnswer(null), [account, period?.start, period?.end]);
+  // Asked again each minute as `now` moves, never on every event in the app.
+  useEffect(() => {
+    if (!account || !period) return;
+    const q = askOnce(reads, SPEND_QUERY, [account, period.start, period.end]);
+    // A refused read keeps the last good answer for this account and period.
+    void q.answer.then(next => setAnswer(last => ("refused" in next && last && !("refused" in last) ? last : next)));
+    return q.cancel;
+  }, [reads, account, period?.start, period?.end, now]);
+  const spend = spendOf(answer);
+  const amount = budgetAmount(spend, w);
+  const { used, elapsed, barColor, valueColor } = usageReading(w, false, now);
+  const name = periodName(w);
+  const usedText = used == null ? "budget use unknown" : `${Math.round(used)}% of the budget used`;
+  const spent = spend && `${spend.partial ? "at least " : ""}${usd(spend.usd)}`;
+  const reset = w.resetsAtMs != null ? monthDay(w.resetsAtMs) : undefined;
+  const note = "Estimated at the connection's prices from the app's usage record, not the provider's balance or bill.";
+  const description = `${spoken}, ${name === "Budget" ? name : `${name} budget`}: ${spent ? `${spent} spent${amount ? ` of ${usd(amount, true)}` : ""}, ` : ""}${usedText}${reset ? `, resets ${reset}` : ""}. ${spend ? note : ""}`.trim();
+  return <Named budget name={name} title={nameTitle} aria-label={description} rest={`${usedText}${spend ? ` · ${note}` : ""}`} focusable>
+    <Bar used={used} elapsed={elapsed} color={barColor} stale={false} />
+    <span className="wl-value" style={{ color: valueColor }}>
+      {spend
+        ? <>{spend.partial ? "≥" : ""}{usd(spend.usd)}<span className="wl-quiet">{amount ? ` of ${usd(amount, true)}` : " spent"}</span></>
+        : used == null ? "–" : `${Math.round(used)}%`}
+    </span>
+    {stale
+      ? <span className="wl-reset" data-stale title={asOf(measuredAt, now)}>{oldness(measuredAt, now)}</span>
+      : <span className="wl-reset" title={reset ? `in ${duration(w.resetsAtMs! - now)}` : undefined}>{reset}</span>}
   </Named>;
 }
 
@@ -150,17 +190,18 @@ function AccountDetail({ id, name, limits, stale, measuredAt, kept, now }: { id:
   </div>;
 }
 
-function Account({ provider: p, usedUp, multiple, point, now }: { provider: PanelQuotaProvider; usedUp: boolean; multiple: boolean; point: PanelProps["point"]; now: number }) {
+function Account({ provider: p, usedUp, multiple, reads, point, now }: { provider: NamedAccount; usedUp: boolean; multiple: boolean; reads: PanelReads; point: PanelProps["point"]; now: number }) {
   const name = rowName(p, multiple);
   const nameTitle = accountName(p)?.named ? p.accountLabel : undefined;
   const windows = p.windows.filter(weekly).sort((a, b) => Number(a.id.startsWith("model:")) - Number(b.id.startsWith("model:")));
+  const budgets = p.windows.filter(isBudget);
   const pause = exhaustedFiveHour(p, now);
   const signIn = p.status === "auth_required";
   const note = signIn ? `Sign in again${p.detail ? ` · ${p.detail}` : ""}`
-    : windows.length === 0 ? p.detail || (p.status === "ok" ? "No weekly window in this reading" : p.status === "not_measured" ? "Usage isn't readable on this account's sign-in." : "Not read this time")
+    : windows.length === 0 && budgets.length === 0 ? p.detail || (p.status === "ok" ? "No weekly window in this reading" : p.status === "not_measured" ? "Usage isn't readable on this account's sign-in." : "Not read this time")
     : undefined;
   // One weekly window and nothing else: the account is that one row.
-  const single = windows.length === 1 && !note;
+  const single = windows.length === 1 && budgets.length === 0 && !note;
   const row = { spoken: name, nameTitle };
   // A used-up account stays as it is: only one with something left has a detail.
   const limits = usedUp ? [] : detailWindows(p);
@@ -169,6 +210,7 @@ function Account({ provider: p, usedUp, multiple, point, now }: { provider: Pane
   return <section className="wl-account" {...(limits.length > 0 ? detail.handlers : undefined)}>
     {!single && <div className="wl-name" title={nameTitle}><NameLink name={name} point={point} /></div>}
     {windows.map((w, i) => <WeeklyRow key={`${w.id}-${i}`} {...row} nameTitle={single ? nameTitle : undefined} point={single ? point : undefined} name={single ? name : w.label} window={w} stale={p.stale} measuredAt={p.measuredAt} now={now} detailId={limits.some(limit => limit.window === w) ? detailId : undefined} />)}
+    {budgets.map((w, i) => <BudgetRow key={`${w.id}-${i}`} {...row} window={w} account={p.accountLabel} stale={p.stale} measuredAt={p.measuredAt} reads={reads} now={now} />)}
     {pause && <div className="wl-pause" data-stale={p.stale || undefined}>
       <span>5h used up{p.stale ? ` · ${oldness(p.measuredAt, now)}` : ""}</span>
       <span>{pause.resetsAtMs != null ? `Resets ${dayTime(pause.resetsAtMs)}` : pause.resetText || "Reset time unknown"}</span>
@@ -178,30 +220,41 @@ function Account({ provider: p, usedUp, multiple, point, now }: { provider: Pane
   </section>;
 }
 
-export default function Panel({ reads, rail, point }: PanelProps) {
+export default function Panel({ reads, rail, point, store, asks }: PanelProps) {
   const [snapshot, setSnapshot] = useState<PanelQuotaSnapshot>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => reads.subscribe("quota.snapshot", setSnapshot), [reads]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
-  const providers = snapshot?.providers ?? [];
-  const shows = providers.length > 0;
+  const settings = useSettings(store);
+  const [options, setOptions] = useState(false);
+  useEffect(() => asks.subscribe(button => { if (button === "options") setOptions(open => !open); }), [asks]);
+  const read = snapshot?.providers ?? [];
+  const providers = withNames(read, settings.names);
+  const tokens = useTokens(reads, now);
+  const shows = providers.length > 0 || tokens.available;
   useEffect(() => {
     if (!rail) return;
     rail.show(shows, snapshot ? "No AI accounts signed in" : "No quota reading yet");
-    // Folded: the nearest limit.
-    rail.summarize(usedSummary(providers, now));
-  }, [snapshot, shows, rail, now]);
+    // Folded: the nearest limit, then today's tokens.
+    const parts = [...(usedSummary(providers, now) ?? []), ...(tokens.todayValue ? [{ text: `Today ${tokens.todayValue}` }] : [])];
+    rail.summarize(parts.length ? parts : null);
+  }, [snapshot, shows, rail, now, tokens.todayValue, settings.names]);
   if (!shows) return null;
   // Accounts with something left stay open, soonest to run out first; used-up ones fold away until a click.
   const list = ranked(providers, now);
   const usedUp = list.filter(entry => entry.usedUp);
-  const account = ({ provider: p, usedUp }: { provider: PanelQuotaProvider; usedUp: boolean }, index: number) =>
-    <Account key={`${p.provider}:${p.accountLabel ?? p.label}:${index}`} provider={p} usedUp={usedUp} multiple={providers.filter(other => other.provider === p.provider).length > 1} point={point} now={now} />;
+  const account = ({ provider: p, usedUp }: { provider: NamedAccount; usedUp: boolean }, index: number) =>
+    <Account key={`${p.provider}:${p.accountLabel ?? p.label}:${index}`} provider={p} usedUp={usedUp} multiple={providers.filter(other => other.provider === p.provider).length > 1} reads={reads} point={point} now={now} />;
   return <div className="wl" data-phone={phoneScale() > 0 || undefined}>
     <style>{styles}</style>
+    {options && <Options settings={settings} providers={read} reads={reads} onClose={() => setOptions(false)} />}
     {list.filter(entry => !entry.usedUp).map(account)}
     {usedUp.length > 0 && <div className="wl-used"><Disclosure label="Used up" count={usedUp.length}>
       <div className="wl-used-list">{usedUp.map(account)}</div>
     </Disclosure></div>}
+    <div className="wl-tokens" data-ruled={providers.length > 0 || undefined}>
+      {settings.spendProvider && <SpendRow provider={settings.spendProvider} kept={settings.spendName ?? undefined} quota={read} reads={reads} point={point} now={now} />}
+      <TokensRow tokens={tokens} point={point} />
+    </div>
   </div>;
 }
